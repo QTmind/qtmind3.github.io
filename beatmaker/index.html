@@ -55,6 +55,12 @@
     .row { display: flex; align-items: center; gap: 6px; }
     .name { width: 70px; font-size: 0.85rem; color: #bbb; flex-shrink: 0; cursor: pointer; }
     .name:hover { color: #fff; }
+    .mute {
+      width: 28px; height: 28px; padding: 0; font-size: 0.75rem;
+      background: #444; border-radius: 5px; flex-shrink: 0;
+    }
+    .mute.on { background: #e74c3c; }
+    .row.muted .step.active { opacity: 0.3; }
     .step {
       width: 34px; height: 34px;
       border-radius: 5px;
@@ -88,12 +94,15 @@
         <option value="lofi">Lo-Fi</option>
       </select>
       <button class="secondary" id="clear">Clear</button>
+      <button class="secondary" id="random">Random</button>
       <button class="secondary" id="share">Copy link</button>
+      <label>Bars <select id="bars" aria-label="Bars to export"><option>2</option><option selected>4</option><option>8</option></select></label>
+      <button id="download">⬇ Download WAV</button>
     </div>
     <div class="grid" id="grid"></div>
   </div>
 
-  <p class="hint">Space = play/stop · Click a drum name to preview it · Copy link saves your beat in the URL</p>
+  <p class="hint">Space = play/stop · Click a drum name to preview it · M = mute · Copy link saves your beat in the URL</p>
   <a class="back" href="../">← Back to Qt Mind</a>
 
   <script>
@@ -112,17 +121,25 @@
       lofi:    ['1000000110000000','0000100000001001','0000000000000000','1010101010101010','0000001000000000','1000000100000000'],
     };
     let pattern = tracks.map(() => Array(STEPS).fill(false));
+    const muted = tracks.map(() => false);
 
     // ---------- Audio (all drums are synthesized) ----------
     let ctx, master, noiseBuf;
     function initAudio() {
       if (ctx) return;
       ctx = new (window.AudioContext || window.webkitAudioContext)();
-      master = ctx.createDynamicsCompressor();
-      master.connect(ctx.destination);
+      master = makeMaster(ctx);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    // Compressor into a level trim keeps hits from clipping when they stack up
+    function makeMaster(c) {
+      const comp = c.createDynamicsCompressor();
+      comp.threshold.value = -12; comp.ratio.value = 6;
+      const out = c.createGain(); out.gain.value = 0.6;
+      comp.connect(out).connect(c.destination);
+      return comp;
     }
     function env(t, peak, decay) {
       const g = ctx.createGain();
@@ -188,6 +205,10 @@
       name.title = 'Preview';
       name.onclick = () => { initAudio(); ctx.resume(); tr.play(ctx.currentTime); };
       row.appendChild(name);
+      const m = document.createElement('button');
+      m.className = 'mute'; m.textContent = 'M'; m.title = 'Mute';
+      m.onclick = () => { muted[r] = !muted[r]; m.classList.toggle('on', muted[r]); row.classList.toggle('muted', muted[r]); };
+      row.appendChild(m);
       cells[r] = [];
       for (let s = 0; s < STEPS; s++) {
         const c = document.createElement('div');
@@ -215,7 +236,7 @@
         const sixteenth = 60 / bpmEl.value / 4;
         const swing = step % 2 ? sixteenth * (swingEl.value / 100) * 0.66 : 0;
         const t = nextTime + swing;
-        tracks.forEach((tr, r) => { if (pattern[r][step]) tr.play(t); });
+        tracks.forEach((tr, r) => { if (pattern[r][step] && !muted[r]) tr.play(t); });
         visualQueue.push({ step, t });
         step = (step + 1) % STEPS;
         nextTime += sixteenth;
@@ -266,6 +287,58 @@
       if (e.target.value) loadRows(presets[e.target.value]);
       e.target.value = '';
     };
+
+    // Random beat: each drum has its own density so results sound like a beat, not noise
+    document.getElementById('random').onclick = () => {
+      const odds = [0.25, 0, 0.1, 0.6, 0.08, 0.15];
+      pattern = tracks.map((_, r) => Array.from({ length: STEPS }, () => Math.random() < odds[r]));
+      pattern[0][0] = true;                      // kick on the one
+      pattern[1][4] = pattern[1][12] = true;     // backbeat on 2 and 4
+      render();
+    };
+
+    // Export: render the beat offline and save it as a 16-bit WAV file
+    document.getElementById('download').onclick = async e => {
+      initAudio();
+      const btn = e.target, label = btn.textContent;
+      btn.textContent = 'Rendering…'; btn.disabled = true;
+      const bars = +document.getElementById('bars').value;
+      const sixteenth = 60 / bpmEl.value / 4;
+      const length = bars * STEPS * sixteenth + 1.5; // tail for decays
+      const off = new OfflineAudioContext(2, Math.ceil(length * ctx.sampleRate), ctx.sampleRate);
+      const [liveCtx, liveMaster] = [ctx, master];
+      ctx = off; master = makeMaster(off);
+      for (let i = 0; i < bars * STEPS; i++) {
+        const s = i % STEPS;
+        const t = i * sixteenth + (s % 2 ? sixteenth * (swingEl.value / 100) * 0.66 : 0);
+        tracks.forEach((tr, r) => { if (pattern[r][s] && !muted[r]) tr.play(t); });
+      }
+      [ctx, master] = [liveCtx, liveMaster];
+      const buf = await off.startRendering();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(toWav(buf));
+      a.download = `qtmind-beat-${bpmEl.value}bpm.wav`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      btn.textContent = label; btn.disabled = false;
+    };
+    function toWav(buf) {
+      const ch = buf.numberOfChannels, n = buf.length, rate = buf.sampleRate;
+      const view = new DataView(new ArrayBuffer(44 + n * ch * 2));
+      const str = (o, t) => [...t].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+      str(0, 'RIFF'); view.setUint32(4, 36 + n * ch * 2, true); str(8, 'WAVE');
+      str(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+      view.setUint16(22, ch, true); view.setUint32(24, rate, true);
+      view.setUint32(28, rate * ch * 2, true); view.setUint16(32, ch * 2, true); view.setUint16(34, 16, true);
+      str(36, 'data'); view.setUint32(40, n * ch * 2, true);
+      const data = [...Array(ch)].map((_, c) => buf.getChannelData(c));
+      let o = 44;
+      for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) {
+        const v = Math.max(-1, Math.min(1, data[c][i]));
+        view.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2;
+      }
+      return new Blob([view], { type: 'audio/wav' });
+    }
 
     function loadRows(rows) {
       pattern = tracks.map((_, r) => Array.from({ length: STEPS }, (_, s) => (rows[r] || '')[s] === '1'));
