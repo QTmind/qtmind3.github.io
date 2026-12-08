@@ -2,82 +2,134 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Personal website showcasing my projects, skills, and contact information.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Qt Mind: rapper, hip-hop artist and creator. Music, projects and the Beat Maker.">
   <meta name="author" content="Qt Mind">
-  <title>Your Name | Personal Website</title>
+  <meta name="theme-color" content="#1c1c1e">
+  <title>Qt Mind | Music &amp; Projects</title>
   <link rel="stylesheet" href="style.css">
-  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
 </head>
 <body>
-  <!-- Header -->
-  <header>
-    <h1>Qt Mind</h1>
-    <p>Aspiring [Creating Music] | Passionate About [Rap&Hip Hop]</p>
+  <div class="wallpaper" aria-hidden="true"></div>
+
+  <!-- Menu bar -->
+  <header class="menubar">
+    <a class="brand" href="#top">◆ Qt Mind</a>
+    <nav class="menu">
+      <a href="#about">About</a>
+      <a href="#projects">Projects</a>
+      <a href="#skills">Skills</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <div class="status">
+      <button class="theme-toggle" id="theme" aria-label="Toggle dark mode">☾</button>
+      <time id="clock"></time>
+    </div>
   </header>
 
-  <!-- Navigation -->
-  <nav>
-    <ul>
-      <li><a href="#about">About</a></li>
-      <li><a href="#projects">Projects</a></li>
-      <li><a href="#skills">Skills</a></li>
-      <li><a href="#contact">Contact</a></li>
-    </ul>
-  </nav>
-
-  <!-- Main Content -->
-  <main>
-    <!-- About Section -->
-    <section id="about">
-      <h2>About Me</h2>
-      <p>Hello! I'm <strong>Qt Mind</strong>, a [Rapper&Hip Hop]. I am passionate about [
-        Crreating Music] and enjoy [specific activities,coding, designing, or solving problems, creating music].</p>
-      <p>Through this site, I aim to share my journey, projects, and ideas with the world.</p>
-    </section>
-
-    <!-- Projects Section -->
-    <section id="projects">
-      <h2>Projects</h2>
-      <div class="project">
-        <h3>Project 1</h3>
-        <p>Description of your project, what it does, and the technologies used.</p>
-        <a href="https://github.com/yourusername/project1" target="_blank" class="btn">View on GitHub</a>
+  <main id="top">
+    <!-- Hero -->
+    <section class="window hero">
+      <div class="titlebar">
+        <span class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i></span>
+        <span class="title">qtmind — Home</span>
       </div>
-      <div class="project">
-        <h3>Project 2</h3>
-        <p>Description of your project, what it does, and the technologies used.</p>
-        <a href="https://github.com/yourusername/project2" target="_blank" class="btn">View on GitHub</a>
+      <div class="body">
+        <div class="avatar" aria-hidden="true">QT</div>
+        <h1>Qt Mind</h1>
+        <p class="tagline">Rapper · Hip-Hop Artist · Creator</p>
+        <div class="actions">
+          <a href="beatmaker/" class="btn primary">Make a Beat</a>
+          <a href="#about" class="btn">About Me</a>
+        </div>
       </div>
     </section>
 
-    <!-- Skills Section -->
-    <section id="skills">
-      <h2>Skills</h2>
-      <ul>
-        <li>Skill 1 (e.g., HTML/CSS)</li>
-        <li>Skill 2 (e.g., JavaScript)</li>
-        <li>Skill 3 (e.g., Python)</li>
-        <li>Skill 4 (e.g., Problem-Solving)</li>
-      </ul>
+    <!-- About -->
+    <section class="window" id="about">
+      <div class="titlebar">
+        <span class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i></span>
+        <span class="title">About Me</span>
+      </div>
+      <div class="body">
+        <p>Hello! I'm <strong>Qt Mind</strong>, a rapper and hip-hop artist. I'm passionate about creating music, and I also enjoy coding, designing and solving problems.</p>
+        <p>Through this site, I share my journey, projects and ideas with the world.</p>
+      </div>
     </section>
 
-    <!-- Contact Section -->
-    <section id="contact">
-      <h2>Contact Me</h2>
-      <p>If you'd like to get in touch, feel free to reach out via email or follow me on social media.</p>
-      <ul>
-        <li>Email: <a href="mailto:your.email@example.com">your.email@example.com</a></li>
-        <li>GitHub: <a href="https://github.com/yourusername" target="_blank">yourusername</a></li>
-        <li>LinkedIn: <a href="https://www.linkedin.com/in/yourusername/" target="_blank">Your LinkedIn Profile</a></li>
-      </ul>
+    <!-- Projects -->
+    <section class="window" id="projects">
+      <div class="titlebar">
+        <span class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i></span>
+        <span class="title">Projects</span>
+      </div>
+      <div class="body">
+        <div class="apps">
+          <a class="app" href="beatmaker/">
+            <span class="icon beat" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </span>
+            <span class="app-text">
+              <strong>Beat Maker</strong>
+              <small>A 16-step drum machine in the browser. Kick, snare, clap, hats and 808 are synthesized live with swing, presets, mute, random beats, shareable links and WAV download.</small>
+            </span>
+            <span class="chev" aria-hidden="true">›</span>
+          </a>
+          <div class="app soon">
+            <span class="icon soon-icon" aria-hidden="true">+</span>
+            <span class="app-text">
+              <strong>More coming soon</strong>
+              <small>New music and projects are on the way.</small>
+            </span>
+          </div>
+        </div>
+      </div>
     </section>
+
+    <!-- Skills -->
+    <section class="window" id="skills">
+      <div class="titlebar">
+        <span class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i></span>
+        <span class="title">Skills</span>
+      </div>
+      <div class="body">
+        <ul class="chips">
+          <li>🎤 Rap &amp; Lyrics</li>
+          <li>🎧 Music Production</li>
+          <li>💻 HTML / CSS / JavaScript</li>
+          <li>🎨 Design</li>
+          <li>🧩 Problem-Solving</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Contact -->
+    <section class="window" id="contact">
+      <div class="titlebar">
+        <span class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i></span>
+        <span class="title">Contact</span>
+      </div>
+      <div class="body">
+        <p>Want to collaborate or just say hi? Find me here:</p>
+        <ul class="list">
+          <li><span>GitHub</span><a href="https://github.com/QTmind" target="_blank" rel="noopener">@QTmind ›</a></li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>&copy; <span id="year">2026</span> Qt Mind. All rights reserved.</footer>
   </main>
 
-  <!-- Footer -->
-  <footer>
-    <p>&copy; 2025 Qt MInd. All rights reserved.</p>
-  </footer>
+  <!-- Dock -->
+  <nav class="dock" aria-label="Dock">
+    <a href="#top" data-label="Home"><span class="d-icon" style="--g:linear-gradient(135deg,#5ac8fa,#007aff)">🏠</span></a>
+    <a href="#about" data-label="About"><span class="d-icon" style="--g:linear-gradient(135deg,#ffd60a,#ff9f0a)">👤</span></a>
+    <a href="#projects" data-label="Projects"><span class="d-icon" style="--g:linear-gradient(135deg,#bf5af2,#5e5ce6)">📁</span></a>
+    <a href="beatmaker/" data-label="Beat Maker"><span class="d-icon" style="--g:linear-gradient(135deg,#ff375f,#ff9f0a)">🥁</span></a>
+    <span class="dock-sep" aria-hidden="true"></span>
+    <a href="#contact" data-label="Contact"><span class="d-icon" style="--g:linear-gradient(135deg,#30d158,#0a84ff)">✉️</span></a>
+  </nav>
+
+  <script src="script.js"></script>
 </body>
 </html>
-
