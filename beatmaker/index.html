@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Qt Mind Beat Maker: a 16-step drum machine that runs in your browser.">
+  <title>Beat Maker | Qt Mind</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Arial', sans-serif;
+      background: #1b1b22;
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+    a { color: #3498db; text-decoration: none; }
+    h1 { font-size: 2rem; margin-bottom: 0.25rem; }
+    .sub { color: #aaa; margin-bottom: 1.5rem; }
+    .machine {
+      background: #2a2a33;
+      border-radius: 12px;
+      padding: 1.25rem;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+      max-width: 100%;
+      overflow-x: auto;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      align-items: center;
+      margin-bottom: 1.25rem;
+    }
+    button, select {
+      background: #3498db;
+      color: #fff;
+      border: none;
+      padding: 0.6rem 1.1rem;
+      border-radius: 6px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button:hover { background: #2c81ba; }
+    button.secondary, select { background: #444; }
+    button.secondary:hover { background: #555; }
+    #play { min-width: 6rem; }
+    #play.on { background: #e74c3c; }
+    label { display: flex; align-items: center; gap: 0.5rem; color: #ccc; }
+    input[type=range] { width: 110px; }
+    .grid { display: grid; gap: 6px; }
+    .row { display: flex; align-items: center; gap: 6px; }
+    .name { width: 70px; font-size: 0.85rem; color: #bbb; flex-shrink: 0; cursor: pointer; }
+    .name:hover { color: #fff; }
+    .step {
+      width: 34px; height: 34px;
+      border-radius: 5px;
+      background: #3a3a46;
+      border: 2px solid transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.08s;
+    }
+    .step.beat { background: #464655; }
+    .step.active { background: var(--c); }
+    .step.now { border-color: #fff; }
+    .step.active.now { filter: brightness(1.35); }
+    .hint { margin-top: 1rem; font-size: 0.85rem; color: #888; text-align: center; }
+    .back { margin-top: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Beat Maker</h1>
+  <p class="sub">A 16-step drum machine by Qt Mind. Click squares, hit play.</p>
+
+  <div class="machine">
+    <div class="controls">
+      <button id="play">▶ Play</button>
+      <label>BPM <input id="bpm" type="range" min="60" max="180" value="90"><span id="bpmVal">90</span></label>
+      <label>Swing <input id="swing" type="range" min="0" max="60" value="15"><span id="swingVal">15%</span></label>
+      <select id="preset" aria-label="Preset">
+        <option value="">Load preset…</option>
+        <option value="boombap">Boom Bap</option>
+        <option value="trap">Trap</option>
+        <option value="lofi">Lo-Fi</option>
+      </select>
+      <button class="secondary" id="clear">Clear</button>
+      <button class="secondary" id="share">Copy link</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <p class="hint">Space = play/stop · Click a drum name to preview it · Copy link saves your beat in the URL</p>
+  <a class="back" href="../">← Back to Qt Mind</a>
+
+  <script>
+    const STEPS = 16;
+    const tracks = [
+      { name: 'Kick',     color: '#e74c3c', play: kick },
+      { name: 'Snare',    color: '#f39c12', play: snare },
+      { name: 'Clap',     color: '#f1c40f', play: clap },
+      { name: 'Hi-Hat',   color: '#2ecc71', play: t => hat(t, 0.05) },
+      { name: 'Open Hat', color: '#1abc9c', play: t => hat(t, 0.3) },
+      { name: '808',      color: '#9b59b6', play: bass808 },
+    ];
+    const presets = {
+      boombap: ['1000001000100000','0000100000001000','0000000000000000','1010101010101010','0000000000000010','1000000000100000'],
+      trap:    ['1000000100100000','0000100000001000','0000100000001000','1111101111111011','0000000000000000','1000000100100000'],
+      lofi:    ['1000000110000000','0000100000001001','0000000000000000','1010101010101010','0000001000000000','1000000100000000'],
+    };
+    let pattern = tracks.map(() => Array(STEPS).fill(false));
+
+    // ---------- Audio (all drums are synthesized) ----------
+    let ctx, master, noiseBuf;
+    function initAudio() {
+      if (ctx) return;
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createDynamicsCompressor();
+      master.connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    function env(t, peak, decay) {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(peak, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + decay);
+      g.connect(master);
+      return g;
+    }
+    function noise(t, dur, filterType, freq, out) {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const f = ctx.createBiquadFilter();
+      f.type = filterType; f.frequency.value = freq;
+      src.connect(f).connect(out);
+      src.start(t); src.stop(t + dur);
+    }
+    function kick(t) {
+      const o = ctx.createOscillator();
+      o.frequency.setValueAtTime(150, t);
+      o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
+      o.connect(env(t, 1, 0.4));
+      o.start(t); o.stop(t + 0.4);
+    }
+    function snare(t) {
+      noise(t, 0.2, 'highpass', 1200, env(t, 0.7, 0.2));
+      const o = ctx.createOscillator();
+      o.type = 'triangle'; o.frequency.value = 190;
+      o.connect(env(t, 0.5, 0.1));
+      o.start(t); o.stop(t + 0.1);
+    }
+    function clap(t) {
+      [0, 0.012, 0.024].forEach(off => noise(t + off, 0.03, 'bandpass', 1500, env(t + off, 0.6, 0.03)));
+      noise(t + 0.036, 0.18, 'bandpass', 1500, env(t + 0.036, 0.5, 0.18));
+    }
+    function hat(t, decay) {
+      noise(t, decay, 'highpass', 7000, env(t, 0.35, decay));
+    }
+    function bass808(t) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(70, t);
+      o.frequency.exponentialRampToValueAtTime(48, t + 0.08);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.9, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+      const sat = ctx.createWaveShaper();
+      const curve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 2.5); }
+      sat.curve = curve;
+      o.connect(sat).connect(g).connect(master);
+      o.start(t); o.stop(t + 0.9);
+    }
+
+    // ---------- Grid UI ----------
+    const grid = document.getElementById('grid');
+    const cells = [];
+    tracks.forEach((tr, r) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = tr.name;
+      name.title = 'Preview';
+      name.onclick = () => { initAudio(); ctx.resume(); tr.play(ctx.currentTime); };
+      row.appendChild(name);
+      cells[r] = [];
+      for (let s = 0; s < STEPS; s++) {
+        const c = document.createElement('div');
+        c.className = 'step' + (s % 4 === 0 ? ' beat' : '');
+        c.style.setProperty('--c', tr.color);
+        c.onclick = () => { pattern[r][s] = !pattern[r][s]; render(); };
+        row.appendChild(c);
+        cells[r][s] = c;
+      }
+      grid.appendChild(row);
+    });
+    function render() {
+      pattern.forEach((row, r) => row.forEach((on, s) => cells[r][s].classList.toggle('active', on)));
+    }
+
+    // ---------- Sequencer (look-ahead scheduler) ----------
+    const bpmEl = document.getElementById('bpm');
+    const swingEl = document.getElementById('swing');
+    const playBtn = document.getElementById('play');
+    let playing = false, step = 0, nextTime = 0, timer;
+    const visualQueue = [];
+
+    function schedule() {
+      while (nextTime < ctx.currentTime + 0.1) {
+        const sixteenth = 60 / bpmEl.value / 4;
+        const swing = step % 2 ? sixteenth * (swingEl.value / 100) * 0.66 : 0;
+        const t = nextTime + swing;
+        tracks.forEach((tr, r) => { if (pattern[r][step]) tr.play(t); });
+        visualQueue.push({ step, t });
+        step = (step + 1) % STEPS;
+        nextTime += sixteenth;
+      }
+    }
+    let lastShown = -1;
+    function draw() {
+      if (!playing) return;
+      while (visualQueue.length && visualQueue[0].t <= ctx.currentTime) {
+        const { step: s } = visualQueue.shift();
+        cells.forEach(row => {
+          if (lastShown >= 0) row[lastShown].classList.remove('now');
+          row[s].classList.add('now');
+        });
+        lastShown = s;
+      }
+      requestAnimationFrame(draw);
+    }
+    function togglePlay() {
+      initAudio();
+      ctx.resume();
+      playing = !playing;
+      playBtn.classList.toggle('on', playing);
+      playBtn.textContent = playing ? '■ Stop' : '▶ Play';
+      if (playing) {
+        step = 0;
+        nextTime = ctx.currentTime + 0.05;
+        timer = setInterval(schedule, 25);
+        schedule();
+        requestAnimationFrame(draw);
+      } else {
+        clearInterval(timer);
+        visualQueue.length = 0;
+        document.querySelectorAll('.now').forEach(c => c.classList.remove('now'));
+        lastShown = -1;
+      }
+    }
+
+    // ---------- Controls ----------
+    playBtn.onclick = togglePlay;
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space' && e.target.tagName !== 'SELECT') { e.preventDefault(); togglePlay(); }
+    });
+    bpmEl.oninput = () => document.getElementById('bpmVal').textContent = bpmEl.value;
+    swingEl.oninput = () => document.getElementById('swingVal').textContent = swingEl.value + '%';
+    document.getElementById('clear').onclick = () => { pattern = tracks.map(() => Array(STEPS).fill(false)); render(); };
+    document.getElementById('preset').onchange = e => {
+      if (e.target.value) loadRows(presets[e.target.value]);
+      e.target.value = '';
+    };
+
+    function loadRows(rows) {
+      pattern = tracks.map((_, r) => Array.from({ length: STEPS }, (_, s) => (rows[r] || '')[s] === '1'));
+      render();
+    }
+    function encode() {
+      const rows = pattern.map(row => parseInt(row.map(b => (b ? 1 : 0)).join(''), 2).toString(16).padStart(4, '0'));
+      return `b=${rows.join('')}&bpm=${bpmEl.value}&sw=${swingEl.value}`;
+    }
+    document.getElementById('share').onclick = async e => {
+      history.replaceState(null, '', '#' + encode());
+      try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Copied!'; }
+      catch { e.target.textContent = 'Link in address bar'; }
+      setTimeout(() => (e.target.textContent = 'Copy link'), 1500);
+    };
+
+    // Load beat from URL, else start with the boom bap preset
+    const params = new URLSearchParams(location.hash.slice(1));
+    const b = params.get('b');
+    if (b && /^[0-9a-f]+$/i.test(b)) {
+      loadRows(tracks.map((_, r) => parseInt(b.substr(r * 4, 4) || '0', 16).toString(2).padStart(STEPS, '0')));
+      if (params.get('bpm')) { bpmEl.value = params.get('bpm'); bpmEl.oninput(); }
+      if (params.get('sw')) { swingEl.value = params.get('sw'); swingEl.oninput(); }
+    } else {
+      loadRows(presets.boombap);
+    }
+  </script>
+</body>
+</html>
