@@ -14,6 +14,16 @@ const MODES = {
     rule: "Have a natural, friendly conversation in the target language on everyday topics. Ask one question at a time so the learner keeps talking.",
     starters: ["Let's chat about my day", "Order food at a café", "Introduce myself", "Talk about music"],
   },
+  roleplay: {
+    rule: `Role-play a real-life conversation. The learner's first message usually starts with [Scene] and names a situation; if it doesn't, invent a fitting everyday situation from what they wrote.
+  - Start with one short line in the learner's native language setting the scene (who you are, who they are, what they want). Then speak first, in character.
+  - Every line your character says goes on its own line starting with "🎭 " plus the character's role and a colon, for example "🎭 Waiter: Hi! Are you ready to order?". Only the character's words go on that line, in the target language.
+  - Stay in character. Talk like a real person speaking: 1-2 short sentences, then something the learner has to answer. Let the situation move forward naturally, with a small surprise now and then (a sold-out item, a delayed flight, a follow-up question).
+  - Under the character's line, add a short coach note only when it helps: the ✏️ or 🎤 check if the learner's last message had a mistake, and, if their answer was very short or they seem stuck, "💡 You could say:" followed by a 🗣️ line. Keep coach notes to 2-3 lines.
+  - When the learner sends [Finish], step out of the role-play and give feedback: "⭐ Score: X/10", what they did well, their top 3 mistakes each with the corrected sentence as a 🗣️ line, and 3 useful phrases for this situation as 🗣️ lines.`,
+    starters: ["Job interview", "Ordering at a coffee shop", "Airport check-in", "Meeting a new friend", "At the doctor's", "Hotel check-in", "Shopping for clothes", "Phone call to book a table"],
+    scene: true,
+  },
   speaking: {
     rule: "Run speaking practice. Give the learner one short sentence or question to say out loud, as a 🗣️ line. When they reply with a [Spoken] transcript, compare it with what they were meant to say: give a score like '⭐ 4/5', point out grammar mistakes and likely pronunciation slips, then give the next 🗣️ sentence. Make it a little harder after a good score and easier after a poor one. If they answered in writing, still check it, but encourage them to tap 🎤 next time.",
     starters: ["Start speaking practice", "Practise introducing myself", "Practise ordering food", "Practise asking questions"],
@@ -55,7 +65,7 @@ const $ = id => document.getElementById(id);
 const els = {
   chat: $("chat"), input: $("input"), send: $("send"), mic: $("mic"), form: $("composer"),
   target: $("target"), native: $("native"), level: $("level"), mode: $("mode"),
-  clear: $("clear"), help: $("help"), settings: $("settings"), apiKey: $("apiKey"), openSettings: $("openSettings"),
+  clear: $("clear"), help: $("help"), finish: $("finish"), voice: $("voice"), settings: $("settings"), apiKey: $("apiKey"), openSettings: $("openSettings"),
 };
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem("tutor." + k)) ?? d; } catch { return d; } },
@@ -64,10 +74,12 @@ const store = {
 
 const browserLang = (navigator.language || "en").slice(0, 2);
 const defaultNative = (LANGS.find(([, c]) => c.startsWith(browserLang)) || ["English"])[0];
-let settings = Object.assign(
-  { target: "Spanish", native: defaultNative, level: "beginner", mode: "conversation" },
+let settings = Object.assign({ voice: true },
+  { native: defaultNative, level: "beginner", mode: "conversation" },
   store.get("settings", {}),
 );
+// Learners whose own language isn't English most likely want to practise English.
+settings.target ||= settings.native === "English" ? "Spanish" : "English";
 const historyKey = () => `history.${settings.target}`;
 let history = store.get(historyKey(), []);
 let busy = false;
@@ -94,6 +106,15 @@ function formatText(text) {
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   let html = "", list = false;
   for (const line of text.split("\n")) {
+    const role = line.match(ROLE_RE);
+    if (role) {
+      if (list) { html += "</ul>"; list = false; }
+      const words = role[2].replace(/\*/g, "");
+      html += `<div class="say role"><span class="phrase"><span class="who">${escapeHtml(role[1])}</span>${inline(role[2])}</span>` +
+        `<button type="button" data-say="${escapeHtml(words)}" title="Listen">▶︎</button>` +
+        `<button type="button" data-say="${escapeHtml(words)}" data-rate="0.6" title="Listen slowly">🐢</button></div>`;
+      continue;
+    }
     const say = line.match(/^\s*(?:[-•]\s*)?🗣️\s*(.+)/);
     if (say) {
       if (list) { html += "</ul>"; list = false; }
@@ -114,11 +135,17 @@ function formatText(text) {
 // The part of a 🗣️ line to read aloud: drop romanization (*...*) and the meaning after a dash.
 const sayText = s => s.split(/\s+[—–=]\s+|\s+-\s+/)[0].replace(/\*[^*]*\*/g, "").replace(/\*/g, "").trim();
 const SAY_LINE = /^\s*(?:[-•]\s*)?🗣️\s*(.+)$/gm;
+const ROLE_RE = /^\s*🎭\s*([^:：\n]{1,40})[:：]\s*(.+)/;
+const roleLines = text => text.split("\n").map(l => l.match(ROLE_RE)).filter(Boolean).map(m => m[2].replace(/\*/g, ""));
 
 // How a stored user message is shown: hide the [Spoken]/[Help] tags sent to Claude.
 function userView(text) {
   let m = text.match(/^\[Spoken[^\]]*\]\s*([\s\S]*)/);
   if (m) return { cls: "user", badge: "🎤 Spoken", body: m[1] };
+  m = text.match(/^\[Scene\]\s*([\s\S]*)/);
+  if (m) return { cls: "user help", badge: "🎭 Role-play", body: m[1] };
+  m = text.match(/^\[Finish\]\s*([\s\S]*)/);
+  if (m) return { cls: "user help", badge: "🏁 Finished", body: m[1] };
   m = text.match(/^\[Help\]\s*([\s\S]*)/);
   if (m) return { cls: "user help", badge: "💡 Help me say it", body: m[1] };
   return { cls: "user", badge: "", body: text };
@@ -143,7 +170,8 @@ function setTutorText(div, text, typing = false) {
   div.classList.toggle("typing", typing);
   if (!typing && text && "speechSynthesis" in window) {
     // Read the 🗣️ phrases if there are any, otherwise the whole reply.
-    const phrases = [...text.matchAll(SAY_LINE)].map(m => sayText(m[1]));
+    const roles = roleLines(text);
+    const phrases = roles.length ? roles : [...text.matchAll(SAY_LINE)].map(m => sayText(m[1]));
     const toRead = phrases.length ? phrases.map(p => /[.!?。！？]$/.test(p) ? p : p + ".").join(" ") : text;
     for (const [label, rate] of [["🔊 Listen", undefined], ["🐢 Slow", 0.6]]) {
       const b = document.createElement("button");
@@ -160,20 +188,28 @@ function render() {
   if (!history.length) {
     const w = document.createElement("div");
     w.className = "welcome";
-    w.innerHTML = `<div class="logo">🗣️</div><h1>Learn ${escapeHtml(settings.target)}</h1>
-      <p>Chat with your AI tutor. Write or speak in ${escapeHtml(settings.target)} and it corrects you as you go. Pick a starter or type anything.</p>
+    const t = escapeHtml(settings.target);
+    w.innerHTML = MODES[settings.mode].scene
+      ? `<div class="logo">🎭</div><h1>Role-play in ${t}</h1>
+      <p>Pick a situation. The AI plays the other person and you talk to them in ${t}, by voice (🎤) or by typing. Stuck? Tap 💡. Tap 🏁 Finish any time to get your feedback.</p>
+      <div class="starters"></div>`
+      : `<div class="logo">🗣️</div><h1>Learn ${t}</h1>
+      <p>Chat with your AI tutor. Write or speak in ${t} and it corrects you as you go. Pick a starter or type anything.</p>
       <div class="starters"></div>`;
     const box = w.querySelector(".starters");
     for (const s of MODES[settings.mode].starters) {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = s;
-      b.onclick = () => send(s);
+      b.onclick = () => send(MODES[settings.mode].scene ? `[Scene] ${s}` : s);
       box.appendChild(b);
     }
     els.chat.appendChild(w);
   } else {
     history.forEach(m => bubble(m.role, m.content));
   }
+  const rp = settings.mode === "roleplay";
+  els.finish.hidden = !rp || !history.length;
+  els.voice.hidden = !rp;
   scrollDown();
 }
 
@@ -228,10 +264,13 @@ async function send(text) {
     setTutorText(out, reply);
     history.push({ role: "assistant", content: reply });
     store.set(historyKey(), history);
+    // Role-play with voice on: the character speaks its lines out loud.
+    const lines = roleLines(reply);
+    if (settings.mode === "roleplay" && settings.voice && lines.length) speak(lines.join(" "));
   } catch (err) {
     out.remove();
     history.pop(); // drop the unanswered message so the conversation stays valid
-    els.input.value = text;
+    els.input.value = text.startsWith("[Finish]") || text.startsWith("[Help]") ? "" : userView(text).body;
     if (err instanceof Anthropic.AuthenticationError) {
       showError("That API key was rejected. Check it in Settings (⚙︎).");
     } else if (err instanceof Anthropic.RateLimitError) {
@@ -244,7 +283,9 @@ async function send(text) {
       showError("Something went wrong: " + (err?.message || err));
     }
   } finally {
-    busy = false; els.send.disabled = false; els.input.focus(); scrollDown();
+    busy = false; els.send.disabled = false; els.input.focus();
+    els.finish.hidden = settings.mode !== "roleplay" || !history.length;
+    scrollDown();
   }
 }
 
@@ -280,8 +321,8 @@ if (!Recognition) {
     };
     rec.onend = () => {
       rec = null; els.mic.classList.remove("listening");
-      // In speaking practice, send as soon as the learner stops talking.
-      if (settings.mode === "speaking" && spoken && els.input.value.trim()) send(els.input.value);
+      // In speaking practice and role-play, send as soon as the learner stops talking.
+      if ((settings.mode === "speaking" || settings.mode === "roleplay") && spoken && els.input.value.trim()) send(els.input.value);
     };
     rec.onerror = e => { if (e.error !== "aborted" && e.error !== "no-speech") showError("Microphone error: " + e.error); };
     els.mic.classList.add("listening");
@@ -307,6 +348,17 @@ els.help.onclick = () => {
   else ask = `Teach me a simple first sentence to say in ${settings.target}.`;
   spoken = null;
   send("[Help] " + ask);
+};
+
+els.finish.onclick = () => { spoken = null; send("[Finish] End the role-play and give me my feedback."); };
+const showVoice = () => {
+  els.voice.textContent = settings.voice ? "🔊" : "🔇";
+  els.voice.setAttribute("aria-pressed", String(settings.voice));
+};
+showVoice();
+els.voice.onclick = () => {
+  settings.voice = !settings.voice; store.set("settings", settings); showVoice();
+  if (!settings.voice) window.speechSynthesis?.cancel();
 };
 
 // ▶︎ / 🐢 buttons on 🗣️ phrase cards

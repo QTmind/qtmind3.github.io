@@ -111,6 +111,10 @@
       padding: 4px 8px; cursor: pointer; font-size: 13px; color: #fff;
     }
     .say button:hover { background: rgba(255,255,255,0.22); }
+    .say.role { background: rgba(191,90,242,0.2); border-color: rgba(191,90,242,0.55); }
+    .say .who { display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #e0b0ff; }
+    .toolbar select { max-width: 150px; }
+    [hidden] { display: none !important; }
     .typing::after { content: "▍"; animation: blink 1s steps(1) infinite; }
     @keyframes blink { 50% { opacity: 0; } }
 
@@ -194,6 +198,7 @@
       </label>
       <label>Mode
         <select id="mode">
+          <option value="roleplay">🎭 Role-play</option>
           <option value="conversation">💬 Conversation</option>
           <option value="speaking">🎙️ Speaking practice</option>
           <option value="lesson">📘 Mini lesson</option>
@@ -202,6 +207,7 @@
         </select>
       </label>
       <span class="spacer"></span>
+      <button class="btn" id="finish" hidden title="End the role-play and get feedback">🏁 Finish</button>
       <button class="btn" id="clear" title="Start a new conversation">New chat</button>
     </div>
 
@@ -209,6 +215,7 @@
 
     <form class="composer" id="composer">
       <button type="button" class="btn round" id="mic" title="Speak your answer" aria-label="Speak">🎤</button>
+      <button type="button" class="btn round" id="voice" hidden title="Character voice on/off" aria-label="Character voice" aria-pressed="true">🔊</button>
       <button type="button" class="btn round" id="help" title="Stuck? Get help saying it" aria-label="Help me say it">💡</button>
       <textarea id="input" rows="1" placeholder="Type in any language…" aria-label="Message"></textarea>
       <button type="submit" class="btn primary round" id="send" aria-label="Send">↑</button>
