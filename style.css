@@ -184,6 +184,10 @@ a.app:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); tr
 }
 .icon.beat span { background: rgba(255,255,255,0.9); border-radius: 4px; }
 .icon.beat span:nth-child(2), .icon.beat span:nth-child(3) { background: rgba(255,255,255,0.35); }
+.icon.tutor {
+  display: grid; place-items: center; font-size: 30px;
+  background: linear-gradient(135deg, #30d158, #0a84ff);
+}
 .app.soon { opacity: 0.75; }
 .soon-icon {
   display: grid; place-items: center;
