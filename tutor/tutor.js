@@ -14,6 +14,10 @@ const MODES = {
     rule: "Have a natural, friendly conversation in the target language on everyday topics. Ask one question at a time so the learner keeps talking.",
     starters: ["Let's chat about my day", "Order food at a café", "Introduce myself", "Talk about music"],
   },
+  speaking: {
+    rule: "Run speaking practice. Give the learner one short sentence or question to say out loud, as a 🗣️ line. When they reply with a [Spoken] transcript, compare it with what they were meant to say: give a score like '⭐ 4/5', point out grammar mistakes and likely pronunciation slips, then give the next 🗣️ sentence. Make it a little harder after a good score and easier after a poor one. If they answered in writing, still check it, but encourage them to tap 🎤 next time.",
+    starters: ["Start speaking practice", "Practise introducing myself", "Practise ordering food", "Practise asking questions"],
+  },
   lesson: {
     rule: "Teach a short, focused mini lesson (one grammar point or one theme of vocabulary). Give 3-5 examples, then end with one small exercise for the learner to try. When the learner answers, mark it and move to the next step.",
     starters: ["Greetings and basics", "Numbers and counting", "Past tense", "Asking for directions"],
@@ -40,6 +44,9 @@ How to tutor:
 - For languages with non-Latin scripts, add the romanization in italics after new words the first time they appear.
 - Keep replies short (under about 120 words) so it feels like a chat.
 - Use simple formatting only: **bold** for new words, *italics* for romanization, and "- " bullet lines. No headings, tables or code blocks.
+- Whenever you give the learner a phrase to say out loud, put it on its own line starting with "🗣️ ", written in ${s.target} only, optionally followed by romanization in *italics* and then " — " and the meaning. The page turns these lines into cards with play and slow-play buttons.
+- Messages that start with [Spoken] are speech-recognition transcripts of the learner talking. Ignore punctuation and capital letters. Check grammar and word choice as spoken language and start your reply with a "🎤 Speaking check:" line in ${s.native}: say what was good, correct mistakes (show the corrected sentence as a 🗣️ line), and if a word looks like a misheard, similar-sounding word, say it was probably a pronunciation slip and give one short tip for that sound. A low recognizer confidence also hints at unclear pronunciation. Use this instead of the ✏️ Correction line.
+- Messages that start with [Help] mean the learner is stuck. Help them say it: give the full phrase as a 🗣️ line, then break it into 2-4 short chunks (each a 🗣️ line) they can practise one at a time, add one tip about the hardest sound or word, and end by inviting them to tap 🎤 and try. Keep it at their level and keep explanations in ${s.native}.
 - Stay on language learning. If asked about something else, answer briefly in ${s.target} and steer back to practice.`;
 }
 
@@ -48,7 +55,7 @@ const $ = id => document.getElementById(id);
 const els = {
   chat: $("chat"), input: $("input"), send: $("send"), mic: $("mic"), form: $("composer"),
   target: $("target"), native: $("native"), level: $("level"), mode: $("mode"),
-  clear: $("clear"), settings: $("settings"), apiKey: $("apiKey"), openSettings: $("openSettings"),
+  clear: $("clear"), help: $("help"), settings: $("settings"), apiKey: $("apiKey"), openSettings: $("openSettings"),
 };
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem("tutor." + k)) ?? d; } catch { return d; } },
@@ -64,6 +71,7 @@ let settings = Object.assign(
 const historyKey = () => `history.${settings.target}`;
 let history = store.get(historyKey(), []);
 let busy = false;
+let spoken = null; // set when the current input came from the microphone
 
 for (const sel of [els.target, els.native]) {
   sel.innerHTML = LANGS.map(([n]) => `<option>${n}</option>`).join("");
@@ -86,6 +94,15 @@ function formatText(text) {
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   let html = "", list = false;
   for (const line of text.split("\n")) {
+    const say = line.match(/^\s*(?:[-•]\s*)?🗣️\s*(.+)/);
+    if (say) {
+      if (list) { html += "</ul>"; list = false; }
+      const phrase = sayText(say[1]);
+      html += `<div class="say"><span class="phrase">${inline(say[1])}</span>` +
+        `<button type="button" data-say="${escapeHtml(phrase)}" title="Listen">▶︎</button>` +
+        `<button type="button" data-say="${escapeHtml(phrase)}" data-rate="0.6" title="Listen slowly">🐢</button></div>`;
+      continue;
+    }
     const m = line.match(/^\s*[-•]\s+(.*)/);
     if (m) { if (!list) { html += "<ul>"; list = true; } html += `<li>${inline(m[1])}</li>`; continue; }
     if (list) { html += "</ul>"; list = false; }
@@ -94,11 +111,30 @@ function formatText(text) {
   return html + (list ? "</ul>" : "");
 }
 
+// The part of a 🗣️ line to read aloud: drop romanization (*...*) and the meaning after a dash.
+const sayText = s => s.split(/\s+[—–=]\s+|\s+-\s+/)[0].replace(/\*[^*]*\*/g, "").replace(/\*/g, "").trim();
+const SAY_LINE = /^\s*(?:[-•]\s*)?🗣️\s*(.+)$/gm;
+
+// How a stored user message is shown: hide the [Spoken]/[Help] tags sent to Claude.
+function userView(text) {
+  let m = text.match(/^\[Spoken[^\]]*\]\s*([\s\S]*)/);
+  if (m) return { cls: "user", badge: "🎤 Spoken", body: m[1] };
+  m = text.match(/^\[Help\]\s*([\s\S]*)/);
+  if (m) return { cls: "user help", badge: "💡 Help me say it", body: m[1] };
+  return { cls: "user", badge: "", body: text };
+}
+
 function bubble(role, text) {
   const div = document.createElement("div");
-  div.className = `msg ${role === "user" ? "user" : "tutor"}`;
-  if (role === "user") div.textContent = text;
-  else setTutorText(div, text);
+  if (role === "user") {
+    const v = userView(text);
+    div.className = "msg " + v.cls;
+    if (v.badge) { const b = document.createElement("span"); b.className = "badge"; b.textContent = v.badge; div.appendChild(b); }
+    div.appendChild(document.createTextNode(v.body));
+  } else {
+    div.className = "msg tutor";
+    setTutorText(div, text);
+  }
   els.chat.appendChild(div);
   return div;
 }
@@ -106,10 +142,15 @@ function setTutorText(div, text, typing = false) {
   div.innerHTML = formatText(text);
   div.classList.toggle("typing", typing);
   if (!typing && text && "speechSynthesis" in window) {
-    const b = document.createElement("button");
-    b.className = "speak"; b.textContent = "🔊 Listen";
-    b.onclick = () => speak(text);
-    div.appendChild(b);
+    // Read the 🗣️ phrases if there are any, otherwise the whole reply.
+    const phrases = [...text.matchAll(SAY_LINE)].map(m => sayText(m[1]));
+    const toRead = phrases.length ? phrases.map(p => /[.!?。！？]$/.test(p) ? p : p + ".").join(" ") : text;
+    for (const [label, rate] of [["🔊 Listen", undefined], ["🐢 Slow", 0.6]]) {
+      const b = document.createElement("button");
+      b.className = "speak"; b.textContent = label;
+      b.onclick = () => speak(toRead, rate);
+      div.appendChild(b);
+    }
   }
 }
 const scrollDown = () => { els.chat.scrollTop = els.chat.scrollHeight; };
@@ -148,6 +189,10 @@ const getKey = () => localStorage.getItem("tutor.apiKey") || "";
 async function send(text) {
   text = text.trim();
   if (!text || busy) return;
+  if (spoken && !text.startsWith("[")) {
+    text = `[Spoken${spoken.confidence ? `, recognizer confidence ${spoken.confidence.toFixed(2)}` : ""}] ${text}`;
+  }
+  spoken = null;
   if (!getKey()) { openSettings(); return; }
   busy = true; els.send.disabled = true;
   if (!history.length) els.chat.innerHTML = "";
@@ -204,14 +249,14 @@ async function send(text) {
 }
 
 // ---------- Speech ----------
-function speak(text) {
+function speak(text, rate) {
   speechSynthesis.cancel();
-  const clean = text.replace(/[*✏️]/g, "").replace(/^\s*[-•]\s+/gm, "");
+  const clean = text.replace(/✏️|🎤|🗣️|⭐|\*/g, "").replace(/^\s*[-•]\s+/gm, "");
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = langCode(settings.target);
   const voice = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-").startsWith(u.lang.slice(0, 2)));
   if (voice) u.voice = voice;
-  u.rate = settings.level === "beginner" ? 0.85 : 1;
+  u.rate = rate ?? (settings.level === "beginner" ? 0.85 : 1);
   speechSynthesis.speak(u);
 }
 
@@ -227,10 +272,17 @@ if (!Recognition) {
     rec.interimResults = true;
     const base = els.input.value ? els.input.value + " " : "";
     rec.onresult = e => {
-      els.input.value = base + Array.from(e.results).map(r => r[0].transcript).join("");
+      const results = Array.from(e.results);
+      els.input.value = base + results.map(r => r[0].transcript).join("");
+      const finals = results.filter(r => r.isFinal && r[0].confidence > 0);
+      spoken = { confidence: finals.length ? finals.reduce((a, r) => a + r[0].confidence, 0) / finals.length : 0 };
       autosize();
     };
-    rec.onend = () => { rec = null; els.mic.classList.remove("listening"); };
+    rec.onend = () => {
+      rec = null; els.mic.classList.remove("listening");
+      // In speaking practice, send as soon as the learner stops talking.
+      if (settings.mode === "speaking" && spoken && els.input.value.trim()) send(els.input.value);
+    };
     rec.onerror = e => { if (e.error !== "aborted" && e.error !== "no-speech") showError("Microphone error: " + e.error); };
     els.mic.classList.add("listening");
     rec.start();
@@ -242,7 +294,26 @@ function autosize() {
   els.input.style.height = "auto";
   els.input.style.height = Math.min(els.input.scrollHeight, 140) + "px";
 }
-els.input.addEventListener("input", autosize);
+els.input.addEventListener("input", () => { autosize(); if (!els.input.value.trim()) spoken = null; });
+
+// 💡 Help me say it: with text, how to say that; without, a suggested reply to the tutor.
+els.help.onclick = () => {
+  const typed = els.input.value.trim();
+  const last = history[history.length - 1];
+  let ask;
+  if (typed) ask = `How do I say this in ${settings.target}? "${typed}"`;
+  else if (last && last.role === "assistant" && settings.mode === "speaking") ask = "I'm finding the last sentence hard to say. Break it down for me.";
+  else if (last && last.role === "assistant") ask = "I don't know how to answer. Suggest a simple reply I could say.";
+  else ask = `Teach me a simple first sentence to say in ${settings.target}.`;
+  spoken = null;
+  send("[Help] " + ask);
+};
+
+// ▶︎ / 🐢 buttons on 🗣️ phrase cards
+els.chat.addEventListener("click", e => {
+  const b = e.target.closest("button[data-say]");
+  if (b) speak(b.dataset.say, b.dataset.rate ? Number(b.dataset.rate) : undefined);
+});
 els.input.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(els.input.value); }
 });

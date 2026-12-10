@@ -94,9 +94,23 @@
     .msg.error { align-self: center; background: rgba(255,69,58,0.2); border: 0.5px solid rgba(255,69,58,0.5); font-size: 13px; }
     .msg .speak {
       display: inline-block; margin-top: 6px; background: none; border: none;
-      color: var(--muted); cursor: pointer; font-size: 12px;
+      color: var(--muted); cursor: pointer; font-size: 12px; margin-right: 12px;
     }
     .msg .speak:hover { color: #fff; }
+    .msg .badge { display: block; font-size: 11px; opacity: 0.8; margin-bottom: 2px; }
+    .msg.help { background: rgba(255,214,10,0.22); color: #fff; border: 0.5px solid rgba(255,214,10,0.5); }
+    .say {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      margin: 6px 0; padding: 8px 10px; border-radius: 10px;
+      background: rgba(48,209,88,0.16); border: 0.5px solid rgba(48,209,88,0.45);
+      font-size: 16px;
+    }
+    .say .phrase { flex: 1; min-width: 60%; }
+    .say button {
+      background: rgba(255,255,255,0.12); border: none; border-radius: 6px;
+      padding: 4px 8px; cursor: pointer; font-size: 13px; color: #fff;
+    }
+    .say button:hover { background: rgba(255,255,255,0.22); }
     .typing::after { content: "▍"; animation: blink 1s steps(1) infinite; }
     @keyframes blink { 50% { opacity: 0; } }
 
@@ -181,6 +195,7 @@
       <label>Mode
         <select id="mode">
           <option value="conversation">💬 Conversation</option>
+          <option value="speaking">🎙️ Speaking practice</option>
           <option value="lesson">📘 Mini lesson</option>
           <option value="quiz">🧠 Vocab quiz</option>
           <option value="translate">🔁 Translate &amp; explain</option>
@@ -194,6 +209,7 @@
 
     <form class="composer" id="composer">
       <button type="button" class="btn round" id="mic" title="Speak your answer" aria-label="Speak">🎤</button>
+      <button type="button" class="btn round" id="help" title="Stuck? Get help saying it" aria-label="Help me say it">💡</button>
       <textarea id="input" rows="1" placeholder="Type in any language…" aria-label="Message"></textarea>
       <button type="submit" class="btn primary round" id="send" aria-label="Send">↑</button>
     </form>
